@@ -1,6 +1,4 @@
-# agenda-compartilhada-frontend (SHARP)
-
-Repositorio criado para o desenvolvimento do frontend do projeto SHARP - MVP Full Stack.
+#  SHARP
 
 ## Title: SHARP
 
@@ -13,6 +11,18 @@ Frontend application for managing shared activities and schedules between users.
 The application allows users to authenticate, create and organize activities into groups, create schedules, manage participants and use Brazilian postal codes to retrieve address information.
 
 The frontend communicates with the SHARP Principal API for application resources and with the SHARP Authentication API for authentication and session management.
+
+I------------------------------------------------------------------------------------------I
+
+## About SHARP
+
+This repository contains the frontend component of SHARP,
+a Full Stack application for managing and sharing schedules.
+
+For the complete project overview, architecture, demonstration,
+screenshots, and related repositories, visit:
+
+**[SHARP — Main Project Repository](https://github.com/T-Quaresma/sharp)**
 
 I------------------------------------------------------------------------------------------I
 
