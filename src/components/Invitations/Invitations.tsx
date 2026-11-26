@@ -2,8 +2,13 @@
 import { useEffect, useState } from "react";
 import { getReceivedInvitations, respondToInvitation } from "../../services/participante";
 import type { Invitation } from "../../services/participante";
+import { SHARED_ACTIVITIES_UPDATED_EVENT } from "../../services/atividade";
 
-function InvitationsPanel() {
+type InvitationsPanelProps = {
+    onInvitationCountChange?: (count: number) => void;
+};
+
+function InvitationsPanel({ onInvitationCountChange }: InvitationsPanelProps) {
     const [invitations, setInvitations] = useState<Invitation[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
@@ -14,6 +19,7 @@ function InvitationsPanel() {
             try {
                 const data = await getReceivedInvitations();
                 setInvitations(data);
+                onInvitationCountChange?.(data.length);
             } catch (error) {
                 console.error("Error loading invitations:", error);
                 setError("Could not load invitations.");
@@ -23,7 +29,7 @@ function InvitationsPanel() {
         }
 
         loadInvitations();
-    }, []);
+    }, [onInvitationCountChange]);
 
     async function handleResponse(
         invitationId: number,
@@ -35,11 +41,15 @@ function InvitationsPanel() {
         try {
             await respondToInvitation(invitationId, status);
 
-            setInvitations(previous =>
-                previous.filter(
-                    invitation => invitation.partId !== invitationId
-                )
+            if (status === "accepted") {
+                window.dispatchEvent(new Event(SHARED_ACTIVITIES_UPDATED_EVENT));
+            }
+
+            const remainingInvitations = invitations.filter(
+                invitation => invitation.partId !== invitationId
             );
+            setInvitations(remainingInvitations);
+            onInvitationCountChange?.(remainingInvitations.length);
         } catch (error) {
             console.error("Error responding to invitation:", error);
             setError("Could not respond to invitation.");
@@ -79,11 +89,15 @@ function InvitationsPanel() {
                         className="bg-white rounded-xl p-3 flex flex-col gap-2"
                     >
                         <p className="text-[#5C7E8D] font-semibold text-sm">
-                            Activity #{invitation.activity_id}
+                            {invitation.activity_name}
                         </p>
 
                         <p className="text-[#5C7E8D] text-sm">
-                            Schedule #{invitation.schedule_id}
+                            {invitation.schedule_name}
+                        </p>
+
+                        <p className="text-[#758B94] text-xs">
+                            Invited by {invitation.inviter_name}
                         </p>
 
                         <div className="flex gap-2 mt-1">

@@ -4,12 +4,15 @@ import {
     addScheduleParticipant,
     getScheduleParticipants,
     removeScheduleParticipant,
-    searchUsersByName
+    searchUsersByIdentifier
 } from "../../services/participante"
 import type { ScheduleParticipant, UserSearchResult } from "../../services/participante"
 
 type ScheduleProps = {
     nomeAtiv: string
+    imagemAtiv?: string | null
+    nomeCriador?: string | null
+    imagemCriador?: string | null
     agendId: number
     nomeAgen: string
     descAgen: string | null
@@ -21,7 +24,10 @@ type ScheduleProps = {
     frequency: string | null
     showDelete?: boolean
     canManageParticipants?: boolean
+    canViewParticipants?: boolean
     compact?: boolean
+    onLeaveClick?: () => void
+    isLeaving?: boolean
     onEditClick?: () => void
     onDeleteClick?: () => void
     onCardClick?: () => void
@@ -34,7 +40,7 @@ type ParticipantData = {
     failed?: boolean
 }
 
-function ScheduleCard({ nomeAtiv, agendId, nomeAgen, descAgen, data_inicio, data_fim, hora_inicio, hora_fim, local, frequency, compact, onEditClick, onDeleteClick, onCardClick, showDelete = true, canManageParticipants = true }: ScheduleProps) {
+function ScheduleCard({ nomeAtiv, imagemAtiv, nomeCriador, imagemCriador, agendId, nomeAgen, descAgen, data_inicio, data_fim, hora_inicio, hora_fim, local, frequency, compact, onLeaveClick, isLeaving = false, onEditClick, onDeleteClick, onCardClick, showDelete = true, canManageParticipants = true, canViewParticipants }: ScheduleProps) {
     const [participantData, setParticipantData] = useState<ParticipantData | null>(null)
     const [participantActionError, setParticipantActionError] = useState<string | null>(null)
     const [showAddParticipant, setShowAddParticipant] = useState(false)
@@ -46,10 +52,15 @@ function ScheduleCard({ nomeAtiv, agendId, nomeAgen, descAgen, data_inicio, data
     const [addingUserId, setAddingUserId] = useState<number | null>(null)
     const [removingParticipantId, setRemovingParticipantId] = useState<number | null>(null)
     const [participantReloadVersion, setParticipantReloadVersion] = useState(0)
+    const canViewScheduleParticipants = canViewParticipants ?? canManageParticipants
     const participants = participantData?.scheduleId === agendId
         ? participantData.participants
         : []
-    const participantsLoading = canManageParticipants
+    const acceptedParticipantCount = participants.filter(
+        participant => participant.status === "accepted"
+    ).length
+    const totalParticipantCount = acceptedParticipantCount + (nomeCriador ? 1 : 0)
+    const participantsLoading = canViewScheduleParticipants
         && !compact
         && Boolean(agendId)
         && (participantData?.scheduleId !== agendId
@@ -64,7 +75,7 @@ function ScheduleCard({ nomeAtiv, agendId, nomeAgen, descAgen, data_inicio, data
     useEffect(() => {
         let cancelled = false
 
-        if (compact || !canManageParticipants || !agendId) return
+        if (compact || !canViewScheduleParticipants || !agendId) return
 
         async function loadParticipants() {
             try {
@@ -94,24 +105,24 @@ function ScheduleCard({ nomeAtiv, agendId, nomeAgen, descAgen, data_inicio, data
         return () => {
             cancelled = true
         }
-    }, [agendId, canManageParticipants, compact, participantReloadVersion])
+    }, [agendId, canViewScheduleParticipants, compact, participantReloadVersion])
 
     async function handleUserSearch(event: FormEvent<HTMLFormElement>) {
         event.preventDefault()
-        const name = userSearch.trim()
+        const identifier = userSearch.trim()
         setUserSearchError(null)
         setUserSearchResults([])
 
-        if (!name) {
+        if (!identifier) {
             setHasSearchedUsers(false)
-            setUserSearchError("Enter the user's exact name to search.")
+            setUserSearchError("Enter the user's exact identifier to search.")
             return
         }
 
         setHasSearchedUsers(true)
         setUserSearchLoading(true)
         try {
-            setUserSearchResults(await searchUsersByName(name))
+            setUserSearchResults(await searchUsersByIdentifier(identifier))
         } catch (error) {
             console.error("Error searching users:", error)
             setUserSearchError("Could not search users.")
@@ -125,7 +136,7 @@ function ScheduleCard({ nomeAtiv, agendId, nomeAgen, descAgen, data_inicio, data
         setUserSearchError(null)
 
         try {
-            const result = await addScheduleParticipant(user.usuId, agendId)
+            const result = await addScheduleParticipant(userSearch.trim(), agendId)
             setParticipantData(previous => previous?.scheduleId === agendId
                 ? {
                     ...previous,
@@ -140,6 +151,7 @@ function ScheduleCard({ nomeAtiv, agendId, nomeAgen, descAgen, data_inicio, data
                                 partId: result.partId,
                                 usuId: user.usuId,
                                 nomeUsu: user.nomeUsu,
+                                imagem: null,
                                 status: result.status
                             }
                         ]
@@ -151,6 +163,7 @@ function ScheduleCard({ nomeAtiv, agendId, nomeAgen, descAgen, data_inicio, data
                         partId: result.partId,
                         usuId: user.usuId,
                         nomeUsu: user.nomeUsu,
+                        imagem: null,
                         status: result.status
                     }]
                 })
@@ -253,7 +266,6 @@ function ScheduleCard({ nomeAtiv, agendId, nomeAgen, descAgen, data_inicio, data
                     {descAgen && (
                         <p className="text-[#758B94] text-[0.8vw] text-center">{descAgen}</p>
                     )}
-
                     <div className="flex flex-col gap-3 mt-12 items-center">
                         <div className="flex flex-col gap-5 inline-flex">
                             {dateDisplay && (
@@ -270,7 +282,15 @@ function ScheduleCard({ nomeAtiv, agendId, nomeAgen, descAgen, data_inicio, data
                             )}
                             {nomeAtiv && (
                                 <div className="flex items-center gap-2">
-                                    <div className="w-4 h-4 bg-[#87A7B8] rounded-full shrink-0" />
+                                    {imagemAtiv ? (
+                                        <img
+                                            src={imagemAtiv}
+                                            alt=""
+                                            className="h-7 w-7 shrink-0 rounded-full object-cover"
+                                        />
+                                    ) : (
+                                        <div className="h-4 w-4 shrink-0 rounded-full bg-[#87A7B8]" />
+                                    )}
                                     <p className="text-white text-[0.9vw] font-semibold">{nomeAtiv}</p>
                                 </div>
                             )}
@@ -283,13 +303,27 @@ function ScheduleCard({ nomeAtiv, agendId, nomeAgen, descAgen, data_inicio, data
                             <div className="flex items-center gap-2">
                                 <User size={24} color="#26A5FF" />
                                 <p className="text-white text-[0.9vw] font-semibold">
-                                    {participants.filter(participant => participant.status === "accepted").length} Participants
+                                    {totalParticipantCount} Participants
                                 </p>
                             </div>
-                            <div className="flex items-center gap-2">
-                                <div className="w-4 h-4 bg-[#87A7B8] rounded-full shrink-0" />
-                                <p className="text-white text-[0.9vw] font-semibold">Created by UserName</p>
-                            </div>
+                            {nomeCriador && (
+                                <div className="flex items-center gap-2">
+                                    {imagemCriador ? (
+                                        <img
+                                            src={imagemCriador}
+                                            alt=""
+                                            className="h-7 w-7 shrink-0 rounded-full object-cover"
+                                        />
+                                    ) : (
+                                        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#87A7B8] text-xs font-semibold text-white">
+                                            {nomeCriador.charAt(0).toUpperCase()}
+                                        </div>
+                                    )}
+                                    <p className="text-white text-[0.9vw] font-semibold">
+                                        Created by {nomeCriador}
+                                    </p>
+                                </div>
+                            )}
                         </div>
                     </div>
 
@@ -315,7 +349,20 @@ function ScheduleCard({ nomeAtiv, agendId, nomeAgen, descAgen, data_inicio, data
                                     Delete
                                 </button>
                             </div>
-                        )}          
+                        )}
+                        {onLeaveClick && (
+                            <div className="flex flex-col items-center gap-1">
+                                <p className="text-[#5C7E8D] text-xs">Leave Schedule</p>
+                                <button
+                                    type="button"
+                                    disabled={isLeaving}
+                                    onClick={(e) => { e.stopPropagation(); onLeaveClick() }}
+                                    className="bg-[#D22D39] text-white px-6 py-1 rounded-full text-sm w-[100px] disabled:opacity-50"
+                                >
+                                    {isLeaving ? "Leaving..." : "Leave"}
+                                </button>
+                            </div>
+                        )}
                     </div>
                 </div>
 
@@ -324,58 +371,93 @@ function ScheduleCard({ nomeAtiv, agendId, nomeAgen, descAgen, data_inicio, data
 
                 {/* Coluna direita — Participantes */}
                 <div className="flex flex-col flex-1 gap-3 rounded-xl p-4 min-w-0">
-                    <h2 className="text-[#5C7E8D] text-[2.0vw] text-center">Participants</h2>
+                    <h2 className="text-white text-[2.0vw] text-center">Participants</h2>
                     {participantsError && (
                         <p role="alert" className="text-red-600 text-sm text-center">{participantsError}</p>
                     )}
-                    <div className="flex flex-col gap-2 overflow-y-auto flex-1 min-h-0">
-                        {participantsLoading ? (
-                            <p role="status" className="text-[#5C7E8D] text-sm text-center mt-4">
-                                Loading participants...
-                            </p>
-                        ) : !canManageParticipants ? (
-                            <p className="text-[#5C7E8D] text-sm text-center mt-4">
-                                Participants are only visible to the schedule owner.
-                            </p>
-                        ) : participantData?.scheduleId === agendId && participantData.failed ? (
-                            <button
-                                type="button"
-                                onClick={() => setParticipantReloadVersion(version => version + 1)}
-                                className="text-[#5C7E8D] text-sm text-center mt-4 underline"
-                            >
-                                Could not load participants. Try again.
-                            </button>
-                        ) : participants.length === 0 ? (
-                            <p className="text-[#5C7E8D] text-sm text-center mt-4">
-                                No participants yet.
-                            </p>
-                        ) : (
-                            participants.map(participant => (
-                                <div
-                                    key={participant.partId}
-                                    className="flex items-center gap-2 min-h-10"
+                    <div className="flex flex-col overflow-y-auto flex-1 min-h-0">
+                        <div className="mx-auto mt-8 flex w-full max-w-[28rem] flex-col gap-2">
+                            {participantsLoading ? (
+                                <p role="status" className="text-[#5C7E8D] text-sm text-center mt-4">
+                                    Loading participants...
+                                </p>
+                            ) : !canViewScheduleParticipants ? (
+                                <p className="text-[#5C7E8D] text-sm text-center mt-4">
+                                    Participants are not available for this schedule.
+                                </p>
+                            ) : participantData?.scheduleId === agendId && participantData.failed ? (
+                                <button
+                                    type="button"
+                                    onClick={() => setParticipantReloadVersion(version => version + 1)}
+                                    className="text-[#5C7E8D] text-sm text-center mt-4 underline"
                                 >
-                                    <div className="w-7 h-7 rounded-full bg-[#87A7B8] flex items-center justify-center text-white text-xs font-semibold shrink-0">
-                                        {participant.nomeUsu.charAt(0).toUpperCase()}
-                                    </div>
-                                    <span className="text-white text-sm truncate flex-1">
-                                        {participant.nomeUsu}
-                                    </span>
-                                    <span className="text-[#5C7E8D] text-xs capitalize">
-                                        {participant.status}
-                                    </span>
-                                    <button
-                                        type="button"
-                                        aria-label={`Remove ${participant.nomeUsu}`}
-                                        disabled={removingParticipantId !== null}
-                                        onClick={() => handleRemoveParticipant(participant.partId)}
-                                        className="p-1 text-[#26A5FF] hover:text-red-600 disabled:opacity-50"
-                                    >
-                                        <Trash2 size={16} />
-                                    </button>
-                                </div>
-                            ))
-                        )}
+                                    Could not load participants. Try again.
+                                </button>
+                            ) : participants.length === 0 && !nomeCriador ? (
+                                <p className="text-[#5C7E8D] text-sm text-center mt-4">
+                                    No participants yet.
+                                </p>
+                            ) : (
+                                <>
+                                    {nomeCriador && (
+                                        <div className="flex items-center gap-3 min-h-10 px-2">
+                                            {imagemCriador ? (
+                                                <img
+                                                    src={imagemCriador}
+                                                    alt=""
+                                                    className="h-8 w-8 shrink-0 rounded-full object-cover"
+                                                />
+                                            ) : (
+                                                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#87A7B8] text-xs font-semibold text-white">
+                                                    {nomeCriador.charAt(0).toUpperCase()}
+                                                </div>
+                                            )}
+                                            <span className="flex-1 truncate text-white text-[0.9vw] font-semibold">
+                                                {nomeCriador}
+                                            </span>
+                                            <span className="text-xs text-[#5C7E8D]">Creator</span>
+                                        </div>
+                                    )}
+                                    {participants.map(participant => (
+                                        <div
+                                            key={participant.partId}
+                                            className="flex items-center gap-3 min-h-10 px-2"
+                                        >
+                                            {participant.imagem ? (
+                                                <img
+                                                    src={participant.imagem}
+                                                    alt=""
+                                                    className="h-8 w-8 shrink-0 rounded-full object-cover"
+                                                />
+                                            ) : (
+                                                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#87A7B8] text-xs font-semibold text-white">
+                                                    {participant.nomeUsu.charAt(0).toUpperCase()}
+                                                </div>
+                                            )}
+                                            <span className="flex-1 truncate text-white text-[0.9vw] font-semibold">
+                                                {participant.nomeUsu}
+                                            </span>
+                                            {participant.status !== "accepted" && (
+                                                <span className="text-xs capitalize text-[#5C7E8D]">
+                                                    {participant.status}
+                                                </span>
+                                            )}
+                                            {canManageParticipants && (
+                                                <button
+                                                    type="button"
+                                                    aria-label={`Remove ${participant.nomeUsu}`}
+                                                    disabled={removingParticipantId !== null}
+                                                    onClick={() => handleRemoveParticipant(participant.partId)}
+                                                    className="p-1 text-[#26A5FF] hover:text-red-600 disabled:opacity-50"
+                                                >
+                                                    <Trash2 size={16} />
+                                                </button>
+                                            )}
+                                        </div>
+                                    ))}
+                                </>
+                            )}
+                        </div>
                     </div>
                     {canManageParticipants && (
                         <button
@@ -421,7 +503,7 @@ function ScheduleCard({ nomeAtiv, agendId, nomeAgen, descAgen, data_inicio, data
                             </button>
                         </div>
                         <p className="text-[#5C7E8D] text-sm mb-3">
-                            Search by the user's exact name. They will receive an invitation to this schedule.
+                            Search by the user's exact identifier. They will receive an invitation to this schedule.
                         </p>
                         <form onSubmit={handleUserSearch} className="flex gap-2">
                             <input
@@ -433,8 +515,8 @@ function ScheduleCard({ nomeAtiv, agendId, nomeAgen, descAgen, data_inicio, data
                                     setUserSearchResults([])
                                     setHasSearchedUsers(false)
                                 }}
-                                aria-label="User's exact name"
-                                placeholder="User's exact name"
+                                aria-label="User's exact identifier"
+                                placeholder="User's exact identifier"
                                 className="min-w-0 flex-1 rounded-lg border border-[#B9D9E5] bg-white px-3 py-2 text-[#5C7E8D] outline-none"
                             />
                             <button
@@ -453,7 +535,7 @@ function ScheduleCard({ nomeAtiv, agendId, nomeAgen, descAgen, data_inicio, data
                             <p role="status" className="mt-3 text-sm text-[#5C7E8D]">Searching...</p>
                         )}
                         {!userSearchLoading && hasSearchedUsers && userSearchResults.length === 0 && !userSearchError && (
-                            <p className="mt-3 text-sm text-[#5C7E8D]">No users found. Check the exact name and try again.</p>
+                            <p className="mt-3 text-sm text-[#5C7E8D]">No users found. Check the exact identifier and try again.</p>
                         )}
                         <div className="mt-3 flex max-h-56 flex-col gap-2 overflow-y-auto">
                             {userSearchResults.map(user => (

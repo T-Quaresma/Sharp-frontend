@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import AvatarPicker from "../../components/AvatarPicker/AvatarPicker";
 import { registerUser } from "../../services/auth";
 
 function RegisterPage() {
     const [name, setName] = useState("");
     const [email, setEmail] = useState("");
     const [senha, setSenha] = useState("");
+    const [selectedAvatar, setSelectedAvatar] = useState<string | null>(null);
 
     const navigate = useNavigate();
 
@@ -14,7 +16,8 @@ function RegisterPage() {
             const result = await registerUser({
                 name,
                 email,
-                senha
+                senha,
+                image: selectedAvatar
             });
 
             console.log(result);
@@ -62,6 +65,10 @@ function RegisterPage() {
                         value={senha}
                         onChange={(e) => setSenha(e.target.value)}
                         className="w-full bg-white rounded-md px-4 py-3 text-[#5C7E8D] outline-none border border-transparent focus:border-[#26A5FF]"
+                    />
+                    <AvatarPicker
+                        selectedAvatar={selectedAvatar}
+                        onSelect={setSelectedAvatar}
                     />
                 </div>
 

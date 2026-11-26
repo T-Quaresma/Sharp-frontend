@@ -8,7 +8,11 @@ import { listGroups } from "../../services/grupo"
 import Modal from "../../components/modal/modal"
 import {Undo2} from "lucide-react"
 import { searchCep } from "../../services/cep"
-import { listSharedActivities } from "../../services/atividade"
+import {
+    listSharedActivities,
+    SHARED_ACTIVITIES_UPDATED_EVENT
+} from "../../services/atividade"
+import { leaveSchedule } from "../../services/participante"
 
 function SchedulePage() {
     const [name, setName] = useState('')
@@ -21,6 +25,9 @@ function SchedulePage() {
     const [frequency, setFrequency] = useState('')
     const [schedule, setSchedule] = useState<any>(null)
     const [deleteModal, setDeleteModal] = useState<boolean>(false)
+    const [leaveModal, setLeaveModal] = useState<boolean>(false)
+    const [isLeavingSchedule, setIsLeavingSchedule] = useState(false)
+    const [leaveError, setLeaveError] = useState<string | null>(null)
     const [isEditing, setIsEditing] = useState<boolean>(false)
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState<string | null>(null)
@@ -40,8 +47,10 @@ function SchedulePage() {
 
     useEffect(() => {
         let cancelled = false;
+        let requestId = 0;
 
         async function fetchSchedule() {
+            const currentRequestId = ++requestId;
             if (!id || id === "new") {
                 setLoading(false);
                 return;
@@ -73,11 +82,14 @@ function SchedulePage() {
                         throw new Error("Shared schedule not found.");
                     }
 
-                    if (!cancelled) {
+                    if (!cancelled && currentRequestId === requestId) {
                         setSchedule({
                             ...sharedSchedule,
                             ativId: sharedActivity.ativId,
-                            nomeAtiv: sharedActivity.nomeAtiv
+                            nomeAtiv: sharedActivity.nomeAtiv,
+                            imagem: sharedActivity.imagem,
+                            nomeCriador: sharedActivity.nomeCriador,
+                            imagemCriador: sharedActivity.imagemCriador
                         });
                     }
                 } else {
@@ -87,27 +99,45 @@ function SchedulePage() {
                         throw new Error("Schedule not found.");
                     }
 
-                    if (!cancelled) {
+                    if (!cancelled && currentRequestId === requestId) {
                         setSchedule(data[0]);
                     }
                 }
             } catch (error) {
                 console.error("Error loading schedule:", error);
 
-                if (!cancelled) {
+                if (!cancelled && currentRequestId === requestId) {
                     setError("Error loading schedule.");
                 }
             } finally {
-                if (!cancelled) {
+                if (!cancelled && currentRequestId === requestId) {
                     setLoading(false);
                 }
             }
+        }
+
+        const handleSharedActivitiesUpdated = () => {
+            if (isShared) {
+                void fetchSchedule();
+            }
+        };
+
+        if (isShared) {
+            window.addEventListener(
+                SHARED_ACTIVITIES_UPDATED_EVENT,
+                handleSharedActivitiesUpdated
+            );
         }
 
         fetchSchedule();
 
         return () => {
             cancelled = true;
+            requestId += 1;
+            window.removeEventListener(
+                SHARED_ACTIVITIES_UPDATED_EVENT,
+                handleSharedActivitiesUpdated
+            );
         };
     }, [id, isShared]);
 
@@ -140,14 +170,49 @@ function SchedulePage() {
         const formattedStartDate = startDate || null
         const formattedEndDate = endDate || null
         const formattedFrequency = frequency === '' ? null : frequency
-        const result = await createSchedule(name, description, formattedStartDate, formattedEndDate, formattedStartTime, formattedEndTime, Number(activityId), local, formattedFrequency)
-        navigate(`/schedule/${result.agenId}`)
+
+        setLoading(true)
+        setError(null)
+
+        try {
+            const result = await createSchedule(name, description, formattedStartDate, formattedEndDate, formattedStartTime, formattedEndTime, Number(activityId), local, formattedFrequency)
+            const scheduleId = result?.agenId
+
+            if (!Number.isInteger(scheduleId) || scheduleId <= 0) {
+                throw new Error("Schedule creation did not return a valid ID.")
+            }
+
+            navigate(`/schedule/${scheduleId}`)
+        } catch (error) {
+            console.error("Error creating schedule:", error)
+            setError("Could not create schedule. Please try again.")
+            setLoading(false)
+        }
     }
 
     const handleDeleteSch = async () => {
         await deleteSchedule(Number(id))
         setDeleteModal(false)
         navigate(`/activity/${schedule?.ativId}`)
+    }
+
+    const handleLeaveSchedule = async () => {
+        if (isLeavingSchedule) return
+
+        setIsLeavingSchedule(true)
+        setLeaveError(null)
+
+        try {
+            await leaveSchedule(Number(id))
+            setLeaveModal(false)
+            navigate("/")
+        } catch (error) {
+            console.error("Error leaving schedule:", error)
+            setLeaveModal(false)
+            setLeaveError("Could not leave schedule. Please try again.")
+        } finally {
+            setIsLeavingSchedule(false)
+        }
     }
 
     const handleEditSch = async () => {
@@ -202,17 +267,25 @@ function SchedulePage() {
                 <p className="text-center text-[#5C7E8D] mt-8">Loading...</p>
             )
         }
-        if (error) {
+        if (error && id !== "new") {
             return (
                 <p className="text-center text-red-500 mt-8">{error}</p>
             )
         }
-         if (id === 'new')
+        if (id && id !== "new" && !schedule) {
+            return (
+                <p className="text-center text-[#5C7E8D] mt-8">Schedule not found.</p>
+            )
+        }
+        if (id === 'new')
             return(
                 <div className="flex justify-center px-16 pt-12">
                     {/* main card */}  
                     <div className="bg-[#E1EFF4] rounded-2xl p-8 w-full max-w-[600px] flex flex-col gap-4">
                         <h1 className="text-[#5C7E8D] font-bold text-2xl text-center">Create Schedule</h1>
+                        {error && (
+                            <p role="alert" className="text-center text-red-500">{error}</p>
+                        )}
                         <div className="flex flex-col gap-1">
                             <p className="text-[#5C7E8D] font-medium text-sm">Schedule Name*</p>
                             <input value={name} type="text" onChange={e => setName(e.target.value)}
@@ -429,8 +502,16 @@ function SchedulePage() {
                     {/* Card centralizado */}
                     <div className="relative mt-6 w-[85%] mx-auto">
                         <div className="min-h-[69vh] rounded-[2rem] h-full flex flex-col"> 
+                            {leaveError && (
+                                <p role="alert" className="mb-3 text-center text-red-600">
+                                    {leaveError}
+                                </p>
+                            )}
                             <ScheduleCard 
                                 nomeAtiv={schedule?.nomeAtiv}
+                                imagemAtiv={schedule?.imagem}
+                                nomeCriador={schedule?.nomeCriador}
+                                imagemCriador={schedule?.imagemCriador}
                                 nomeAgen={schedule?.nomeAgen}
                                 agendId={schedule?.agenId}
                                 descAgen={schedule?.descAgen}
@@ -440,6 +521,15 @@ function SchedulePage() {
                                 hora_fim={schedule?.hora_fim}
                                 local={schedule?.local}
                                 frequency={schedule?.frequencia}
+                                onLeaveClick={
+                                    isShared
+                                        ? () => {
+                                            setLeaveError(null)
+                                            setLeaveModal(true)
+                                        }
+                                        : undefined
+                                }
+                                isLeaving={isLeavingSchedule}
                                 onEditClick={
                                     isShared
                                         ? undefined
@@ -447,6 +537,7 @@ function SchedulePage() {
                                 }
                                 showDelete={!isShared}
                                 canManageParticipants={!isShared}
+                                canViewParticipants={true}
                                 onDeleteClick={
                                     isShared
                                         ? undefined
@@ -462,6 +553,13 @@ function SchedulePage() {
                         onConfirm={handleDeleteSch}
                         onCancel={() => setDeleteModal(false)}
                         isOpen={deleteModal}
+                    />
+                    <Modal
+                        title="Leave Schedule"
+                        message="Are you sure you want to leave this schedule?"
+                        onConfirm={handleLeaveSchedule}
+                        onCancel={() => setLeaveModal(false)}
+                        isOpen={leaveModal}
                     />
             </div>
         )

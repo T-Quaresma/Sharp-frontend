@@ -243,6 +243,11 @@ I-------------------------------------------------------------------------------
 - Schedule owners can view participant names and invitation statuses, and remove participants.
 - Invited users can accept or decline pending invitations from the invitations menu.
 
+**Account Settings**
+
+- View account name, email and user identification.
+- Log out or permanently delete the authenticated account and its owned data.
+
 **CEP Search**
 
 - Search for Brazilian addresses using a CEP.

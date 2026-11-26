@@ -3,7 +3,14 @@ import BottomNav from "../../components/BottomNav/BottomNav"
 import ScheduleCard from "../../components/ScheduleCard/ScheduleCard"
 import { useParams, useNavigate, useLocation } from "react-router-dom"
 import { useState, useEffect } from "react"
-import { createActivity, getActivity, deleteActivity, updateActivity, listSharedActivities } from "../../services/atividade"
+import {
+    createActivity,
+    getActivity,
+    deleteActivity,
+    updateActivity,
+    listSharedActivities,
+    SHARED_ACTIVITIES_UPDATED_EVENT
+} from "../../services/atividade"
 import { listSchedule } from "../../services/agendamento"
 import Modal from "../../components/modal/modal"
 import { deleteSchedule } from "../../services/agendamento"
@@ -36,8 +43,10 @@ function ActivityPage() {
 
     useEffect(() => {
         let cancelled = false;
+        let requestId = 0;
 
         async function loadActivity() {
+            const currentRequestId = ++requestId;
             if (!id || id === "new") {
                 setLoading(false);
                 return;
@@ -60,7 +69,7 @@ function ActivityPage() {
                         throw new Error("Shared activity not found.");
                     }
 
-                    if (!cancelled) {
+                    if (!cancelled && currentRequestId === requestId) {
                         setActivity(sharedActivity);
 
                         setScheduleList(
@@ -78,7 +87,7 @@ function ActivityPage() {
                         throw new Error("Activity not found.");
                     }
 
-                    if (!cancelled) {
+                    if (!cancelled && currentRequestId === requestId) {
                         setActivity(activityData[0]);
                         setScheduleList(
                             Array.isArray(scheduleData) ? scheduleData : []
@@ -88,20 +97,38 @@ function ActivityPage() {
             } catch (error) {
                 console.error("Error loading activity:", error);
 
-                if (!cancelled) {
+                if (!cancelled && currentRequestId === requestId) {
                     setError("Error loading activity.");
                 }
             } finally {
-                if (!cancelled) {
+                if (!cancelled && currentRequestId === requestId) {
                     setLoading(false);
                 }
             }
+        }
+
+        const handleSharedActivitiesUpdated = () => {
+            if (isShared) {
+                void loadActivity();
+            }
+        };
+
+        if (isShared) {
+            window.addEventListener(
+                SHARED_ACTIVITIES_UPDATED_EVENT,
+                handleSharedActivitiesUpdated
+            );
         }
 
         loadActivity();
 
         return () => {
             cancelled = true;
+            requestId += 1;
+            window.removeEventListener(
+                SHARED_ACTIVITIES_UPDATED_EVENT,
+                handleSharedActivitiesUpdated
+            );
         };
     }, [id, isShared]);
 

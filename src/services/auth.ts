@@ -26,6 +26,7 @@ interface RegisterData {
     name: string;
     email: string;
     senha: string;
+    image: string | null;
 }
 
 interface RegisterResponse {

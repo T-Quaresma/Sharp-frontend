@@ -5,6 +5,9 @@ export interface Invitation {
     partId: number;
     schedule_id: number;
     activity_id: number;
+    schedule_name: string;
+    activity_name: string;
+    inviter_name: string;
     status: "pending";
 }
 
@@ -22,6 +25,7 @@ export interface ScheduleParticipant {
     partId: number;
     usuId: number;
     nomeUsu: string;
+    imagem: string | null;
     status: ParticipantStatus;
 }
 
@@ -50,6 +54,7 @@ function isScheduleParticipant(value: unknown): value is ScheduleParticipant {
         && typeof value.partId === "number"
         && typeof value.usuId === "number"
         && typeof value.nomeUsu === "string"
+        && (value.imagem === null || typeof value.imagem === "string")
         && (value.status === "pending"
             || value.status === "accepted"
             || value.status === "declined");
@@ -86,14 +91,18 @@ async function getScheduleParticipants(scheduleId: number): Promise<SchedulePart
     return data;
 }
 
-async function searchUsersByName(name: string): Promise<UserSearchResult[]> {
+async function searchUsersByIdentifier(identifier: string): Promise<UserSearchResult[]> {
     const response = await fetch(
-        `${API_URL}/usuarios?name=${encodeURIComponent(name)}`,
+        `${API_URL}/usuarios?identificador=${encodeURIComponent(identifier)}`,
         {
             method: "GET",
             credentials: "include"
         }
     );
+
+    if (response.status === 404) {
+        return [];
+    }
 
     if (!response.ok) {
         throw new HttpError(
@@ -103,9 +112,6 @@ async function searchUsersByName(name: string): Promise<UserSearchResult[]> {
     }
 
     const data: unknown = await response.json();
-    if (isRecord(data) && data.Message === "User not found.") {
-        return [];
-    }
     if (!Array.isArray(data) || !data.every(isUserSearchResult)) {
         throw new Error("Invalid user search response.");
     }
@@ -114,7 +120,7 @@ async function searchUsersByName(name: string): Promise<UserSearchResult[]> {
 }
 
 async function addScheduleParticipant(
-    userId: number,
+    identifier: string,
     scheduleId: number
 ): Promise<AddParticipantResponse> {
     const response = await fetch(
@@ -126,7 +132,7 @@ async function addScheduleParticipant(
             },
             credentials: "include",
             body: JSON.stringify({
-                user_id: userId,
+                user_id: identifier,
                 schedule_id: scheduleId
             })
         }
@@ -254,7 +260,7 @@ async function leaveSchedule(
 
 export {
     getScheduleParticipants,
-    searchUsersByName,
+    searchUsersByIdentifier,
     addScheduleParticipant,
     removeScheduleParticipant,
     getReceivedInvitations,

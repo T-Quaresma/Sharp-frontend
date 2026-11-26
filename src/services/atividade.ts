@@ -1,5 +1,7 @@
 import { API_URL } from "./api"
 
+export const SHARED_ACTIVITIES_UPDATED_EVENT = "sharp:shared-activities-updated"
+
 
 export interface SharedSchedule {
     agenId: number;
@@ -18,6 +20,8 @@ export interface SharedActivity {
     nomeAtiv: string;
     descAtiv: string | null;
     imagem: string | null;
+    nomeCriador: string;
+    imagemCriador: string | null;
     read_only: true;
     schedules: SharedSchedule[];
 }

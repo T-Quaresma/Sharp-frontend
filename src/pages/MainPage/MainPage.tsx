@@ -2,13 +2,16 @@ import Header from "../../components/Header/Header"
 import Modal from "../../components/modal/modal"
 import BottomNav from "../../components/BottomNav/BottomNav"
 import { useState, useEffect } from "react"
-import { listActivities, listSharedActivities } from "../../services/atividade"
+import {
+    listActivities,
+    listSharedActivities,
+    SHARED_ACTIVITIES_UPDATED_EVENT
+} from "../../services/atividade"
 import type { SharedActivity } from "../../services/atividade"
 import { listGroups, createGroup, deleteGroup, updateGroup } from "../../services/grupo"
 import { Plus, UsersRound } from "lucide-react"
 import { useNavigate, useLocation } from "react-router-dom"
 import AvatarPicker from "../../components/AvatarPicker/AvatarPicker"
-import { logoutUser } from "../../services/auth"
 
 function MainPage() {
     const [activities, setActivities] = useState<any[]>([])
@@ -50,23 +53,30 @@ function MainPage() {
 
     useEffect(() => {
         let cancelled = false;
+        let requestId = 0;
 
         async function fetchSharedActivities() {
+            const currentRequestId = ++requestId;
             try {
                 const data = await listSharedActivities();
 
-                if (!cancelled) {
+                if (!cancelled && currentRequestId === requestId) {
                     setSharedActivities(data);
                 }
             } catch (error) {
-                console.error("Error loading shared activities:", error);
+                if (!cancelled && currentRequestId === requestId) {
+                    console.error("Error loading shared activities:", error);
+                }
             }
         }
 
+        window.addEventListener(SHARED_ACTIVITIES_UPDATED_EVENT, fetchSharedActivities);
         fetchSharedActivities();
 
         return () => {
             cancelled = true;
+            requestId += 1;
+            window.removeEventListener(SHARED_ACTIVITIES_UPDATED_EVENT, fetchSharedActivities);
         };
     }, []);   
 
@@ -121,15 +131,6 @@ function MainPage() {
     setEditingGroup(null)
     setSelectedAvatar(null)
     }
-
-    const handleLogout = async () => {
-        try {
-            await logoutUser();
-            navigate("/login");
-        }catch (error) {
-            console.error("Logout failed", error);
-        }
-    };
 
     // Filtra por grupo E por searchTerm
     const filteredActivities = activities
@@ -212,11 +213,6 @@ function MainPage() {
 
             {!loading && (
                 <div className="space-y-[40px]">
-                    <button
-                        onClick={handleLogout}
-                        className="bg-white text-[#5C7E8D] font-semibold px-4 py-2 rounded-md border border-[#5C7E8D] hover:bg-[#5C7E8D] hover:text-white transition-colors cursor-pointer">
-                        Logout
-                    </button>
                     {/* Título e search */}
                     <div className="flex flex-col items-center gap-3 py-4">
                         <h2 className="text-[#5C7E8D] font-bold text-xl">
@@ -224,12 +220,6 @@ function MainPage() {
                                 ? groups.find(g => g.grupoId === selectedGroupId)?.nomeGrupo 
                                 : 'All Activities'}
                         </h2>
-                        <button
-                            onClick={() => navigate("/schedules")}
-                            className="bg-white rounded-full px-4 py-2 text-[#5C7E8D] font-semibold hover:bg-[#E1EFF4]"
-                        >
-                            View my schedules
-                        </button>
                         <input 
                             type="text"
                             placeholder="Search for activities"
@@ -237,6 +227,12 @@ function MainPage() {
                             onChange={e => setSearchTerm(e.target.value)}
                             className="bg-white rounded-full px-4 py-2 w-64 text-[#5C7E8D] outline-none"
                         />
+                        <button
+                            onClick={() => navigate("/schedules")}
+                            className="bg-white rounded-full px-4 py-2 text-[#5C7E8D] font-semibold hover:bg-[#E1EFF4]"
+                        >
+                            View my schedules
+                        </button>
                     </div>
 
                     {/* Grid de cards */}
